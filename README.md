@@ -38,6 +38,7 @@ done over ssh. Per-machine state, logs and reports are kept on the stick, in
 | `m2d-update` | Updates the toolkit on the stick from GitHub over HTTPS. `hosts/` is kept |
 | `m2d-next` | From the stick: find the GRUB that boots the machine, list its menu, set the next boot |
 | `m2d-win` | Fresh Debian beside Windows on UEFI (no Mint): survey, format, install, user, GRUB |
+| `win-bootctl-bios` | Debian beside Windows on BIOS/MBR: boot Windows once, by GRUB's next_entry |
 | `windows/seed.ps1` | Run on Windows: writes the host seed for `m2d win` to the stick |
 | `windows/boot-debian.ps1` | Run on Windows (elevated): boot Debian once |
 | `m2d-auto`, `m2d-auto-hook` | Headless: run `m2d win` unattended from the stick, then reboot to Windows |
@@ -171,6 +172,11 @@ What you get:
   - From Debian, use `win-bootctl next|default windows|debian` (or `win-bootctl show`).
     It finds the two firmware entries by their ESP path on every run, so it
     survives the firmware re-numbering or relabelling them.
+    A BIOS machine has no such entries: install `win-bootctl-bios` there with
+    `sudo install -m 755 win-bootctl-bios /usr/local/sbin/win-bootctl`, then
+    `win-bootctl next windows --reboot` (or `show`, `clear`; no `default`).
+    It needs the Windows entry os-prober puts in grub.cfg
+    (`GRUB_DISABLE_OS_PROBER=false` in `/etc/default/grub`, then `update-grub`).
 
   Debian's grub is told not to reorder NVRAM on its own updates. Debian's own
   menu gets a "Windows Boot Manager" entry that chainloads

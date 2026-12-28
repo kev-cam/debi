@@ -1,0 +1,41 @@
+#!/bin/sh
+# win-bootctl next windows|debian [--reboot] | clear | show
+# The BIOS/GRUB twin of the win-bootctl that debi's m2d-win writes for UEFI.
+#   next   boot that OS once, on the next reboot (--reboot: reboot now);
+#          the boot after that is the default again
+#   clear  forget a pending choice
+#   show   print the entries found and what boots next
+# Entries are looked up in grub.cfg on every run (os-prober's Windows entry,
+# 10_linux's Debian one), never by a stored number.
+set -e
+CFG=${GRUB_CFG:-/boot/grub/grub.cfg}
+ENV=${GRUB_ENV:-/boot/grub/grubenv}
+usage() { sed -n '2,7s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+[ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
+[ ! -d /sys/firmware/efi ] || { echo "this is a UEFI boot: use debi's UEFI win-bootctl" >&2; exit 1; }
+find_entry() {  # $1 = ERE for the entry's id; only top-level entries
+    sed -n "s/^menuentry .*menuentry_id_option '\([^']*\)'.*/\1/p" "$CFG" | grep -E "$1" | head -1
+}
+win=$(find_entry '^osprober-chain-' || true)
+deb=$(find_entry '^gnulinux-simple-' || true)
+pending() { grub-editenv "$ENV" list | sed -n 's/^next_entry=//p'; }
+
+case $1 in
+    show)
+        echo "windows: ${win:-not found (run update-grub)}"
+        echo "debian:  ${deb:-not found}"
+        p=$(pending)
+        case $p in "") p="the default" ;; "$win") p="windows, once" ;; "$deb") p="debian, once" ;; esac
+        echo "next boot: $p" ;;
+    clear) grub-editenv "$ENV" unset next_entry; echo "next boot: the default" ;;
+    next)
+        case $2 in windows) e=$win ;; debian) e=$deb ;; *) usage ;; esac
+        case $3 in ""|--reboot) ;; *) usage ;; esac
+        [ -n "$e" ] || { echo "no $2 entry in $CFG (run update-grub)" >&2; exit 1; }
+        grep -q 'next_entry' "$CFG" || { echo "$CFG does not read next_entry" >&2; exit 1; }
+        grub-editenv "$ENV" set next_entry="$e"
+        [ "$(pending)" = "$e" ] || { echo "could not set next_entry" >&2; exit 1; }
+        echo "next boot: $2, once"
+        if [ "$3" = --reboot ]; then systemctl reboot; fi ;;
+    *) usage ;;
+esac
